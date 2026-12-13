@@ -1215,7 +1215,16 @@
   "在当前 buffer 的 markdown-mode 和 markdown-ts-mode 之间切换。"
   (interactive)
   (if (derived-mode-p 'markdown-ts-mode)
-      (markdown-mode)
+      ;; markdown-ts-appear 在 change-major-mode-hook 里会对整个 buffer 跑一遍
+      ;; `font-lock-ensure'（见 markdown-ts-appear--disable-buffer），而结果马上
+      ;; 就被新的 major mode 丢弃。11k 行的文件白烧 1.5s。
+      ;; 包内留有逃生舱 `markdown-ts-appear--tearing-down-buffer-p'（kill-buffer
+      ;; 时自己也用它）；但属性得自己清，否则 markdown-mode 里残留渲染出来的
+      ;; "○ " 项目符号、表格 Unicode 等。
+      (let ((markdown-ts-appear--tearing-down-buffer-p t))
+        (without-restriction
+          (font-lock-unfontify-region (point-min) (point-max)))
+        (markdown-mode))
     (require 'markdown-ts-mode)
     (markdown-ts-mode)))
 
