@@ -109,9 +109,9 @@
 (require 'package)
 
 ;; USTC / 清华源目前对本机返回 403(镜像站防火墙拒绝下载 archive-contents), 因此
-;; 这里配置多个国内镜像: 启动时按优先级探测, 用第一个可用的, 结果缓存在
-;; ~/.emacs.d/elpa-mirror 中(之后启动只探测缓存的镜像, 一次 HEAD 请求, 几乎无感)。
-;; 手动换源: M-x my/elpa-switch-mirror
+;; 这里配置多个国内镜像: 启动时直接使用 ~/.emacs.d/elpa-mirror 中缓存的镜像,
+;; 不发网络请求; 缓存不存在时先用列表第一个镜像。
+;; 手动换源/自动探测: M-x my/elpa-switch-mirror
 ;; 官方源 安装 Emacs 的机器在外网时使用: (setq my/elpa-use-official t)
 (defvar my/elpa-official-archives
   '(("gnu"          . "https://elpa.gnu.org/packages/")
@@ -143,7 +143,7 @@
             (url-show-status nil)
             (url-automatic-caching nil))
         (with-current-buffer (url-retrieve-synchronously
-                              (concat mirror "gnu/archive-contents") t t 5)
+                              (concat mirror "gnu/archive-contents") t t 3)
           (prog1 (eq (bound-and-true-p url-http-response-status) 200)
             (kill-buffer))))
     (error nil)))
@@ -155,43 +155,62 @@
           ("melpa"  . ,(concat mirror "melpa/"))
           ("nongnu" . ,(concat mirror "nongnu/")))))
 
+(defun my/elpa-read-cached-mirror ()
+  "读取缓存的镜像 URL; 无缓存时返回 nil。"
+  (when (file-readable-p my/elpa-mirror-cache-file)
+    (with-temp-buffer
+      (insert-file-contents my/elpa-mirror-cache-file)
+      (string-trim (buffer-string)))))
+
+(defun my/elpa-probe-mirror ()
+  "按优先级探测可用镜像, 返回第一个可用镜像 URL; 全部不可用返回 nil。"
+  (catch 'found
+    (dolist (m my/elpa-mirrors)
+      (when (my/elpa-mirror-alive-p m)
+        (throw 'found m)))))
+
 (defun my/elpa-select-mirror ()
-  "确定 `package-archives': 官方源或探测到的可用镜像。"
+  "确定 `package-archives': 官方源或缓存镜像。启动时不发网络请求。"
   (if my/elpa-use-official
       (prog1 "官方源"
         (setq package-archives my/elpa-official-archives))
-    (let* ((cached (and (file-readable-p my/elpa-mirror-cache-file)
-                        (with-temp-buffer
-                          (insert-file-contents my/elpa-mirror-cache-file)
-                          (string-trim (buffer-string)))))
-           (candidates (if (member cached my/elpa-mirrors)
-                           (cons cached (remove cached my/elpa-mirrors))
-                         my/elpa-mirrors))
-           (mirror (or (catch 'found
-                         (dolist (m candidates)
-                           (when (my/elpa-mirror-alive-p m) (throw 'found m))))
-                       (car my/elpa-mirrors))))
+    (let* ((cached (my/elpa-read-cached-mirror))
+           (mirror (if (member cached my/elpa-mirrors)
+                       cached
+                     (car my/elpa-mirrors))))
       (unless (equal mirror cached)
         (with-temp-file my/elpa-mirror-cache-file (insert mirror)))
       (my/elpa-set-archives mirror)
       mirror)))
 
 (defun my/elpa-switch-mirror ()
-  "手动选择 ELPA 源(含官方源)并刷新包索引。"
+  "手动选择 ELPA 源(含官方源/自动探测)并刷新包索引。"
   (interactive)
   (let* ((official "官方源")
-         (choice (completing-read "ELPA 源: " (cons official my/elpa-mirrors) nil t)))
-    (if (equal choice official)
-        (progn
-          (setq my/elpa-use-official t)
-          (setq package-archives my/elpa-official-archives)
-          (message "已切换为官方源(仅本次生效, 要永久生效请在 .emacs 里设置 my/elpa-use-official"))
+         (auto "自动探测")
+         (choice (completing-read "ELPA 源: "
+                                  (append (list auto official) my/elpa-mirrors)
+                                  nil t))
+         (selected choice))
+    (cond
+     ((equal choice official)
+      (setq my/elpa-use-official t)
+      (setq package-archives my/elpa-official-archives))
+     ((equal choice auto)
+      (setq my/elpa-use-official nil)
+      (let ((mirror (my/elpa-probe-mirror)))
+        (unless mirror
+          (user-error "没有可用的 ELPA 镜像"))
+        (setq selected mirror)
+        (with-temp-file my/elpa-mirror-cache-file (insert mirror))
+        (my/elpa-set-archives mirror)))
+     (t
       (setq my/elpa-use-official nil)
       (with-temp-file my/elpa-mirror-cache-file (insert choice))
-      (my/elpa-set-archives choice))
+      (my/elpa-set-archives choice)))
     (setq package-archive-contents nil)
     (package-refresh-contents)
-    (message "ELPA 源: %s" choice)))
+    (message "ELPA 源: %s" selected)))
 
 (message "ELPA 源: %s" (my/elpa-select-mirror))
 
@@ -224,12 +243,8 @@
 (setq select-enable-primary t)
 ;; 状态栏显示列数
 (column-number-mode 1)
-;; GUI 不显示工具栏
-(tool-bar-mode -1)
-;; GUI 不显示菜单栏
-(menu-bar-mode -1)
-;; 不显示启动界面
-(setq inhibit-splash-screen t)
+;; 补全匹配不区分大小写
+(setq completion-ignore-case t)
 ;; 将yes/no 作为确认改成 y/n
 (setq use-short-answers t)
 ;; 关闭备份文件功能
@@ -292,8 +307,9 @@
 ;;;; Emacs 优化插件
 ;;------------------------------------------------------------------------------
 
-;; 统计各个插件的启动消耗时间
+;; 统计各个插件的启动消耗时间(需要时用 EMACS_BENCHMARK=1 启动)
 (use-package benchmark-init
+  :if (getenv "EMACS_BENCHMARK")
   :demand t
   :config (benchmark-init/activate)
   :hook (after-init . benchmark-init/deactivate))
@@ -329,13 +345,12 @@
   :hook (after-init . save-place-mode))
 
 ;; 查看和管理 minor-mode
-(use-package manage-minor-mode)
+(use-package manage-minor-mode
+  :commands (manage-minor-mode))
 
 ;; 文件保存时删除编辑过的行的行尾空格
 (use-package ws-butler
-  :ensure t
-  :config
-  (add-hook 'prog-mode-hook #'ws-butler-mode))
+  :hook (prog-mode . ws-butler-mode))
 
 ;;------------------------------------------------------------------------------
 ;;;; 编程语言插件
@@ -361,13 +376,19 @@
   :defer t)
 
 (use-package llvm-mode
-  :load-path "~/.emacs.d/plugins/llvm-mode")
+  :ensure nil
+  :load-path "~/.emacs.d/plugins/llvm-mode"
+  :mode ("\\.ll\\'" . llvm-mode))
 
 (use-package tablegen-mode
-  :load-path "~/.emacs.d/plugins/llvm-mode")
+  :ensure nil
+  :load-path "~/.emacs.d/plugins/llvm-mode"
+  :mode ("\\.td\\'" . tablegen-mode))
 
 (use-package llvm-mir-mode
-  :load-path "~/.emacs.d/plugins/llvm-mode")
+  :ensure nil
+  :load-path "~/.emacs.d/plugins/llvm-mode"
+  :mode ("\\.mir\\'" . llvm-mir-mode))
 
 (use-package racket-mode
   :defer t)
@@ -658,6 +679,7 @@
 
 ;; 面包屑导航
 (use-package breadcrumb
+  :ensure nil
   :demand t
   :load-path "~/.emacs.d/plugins/breadcrumb"
   :config
@@ -698,8 +720,8 @@
 
 (use-package dired
   :ensure nil
-  :config ;; 在 dired buffer 中使用提示
-  (define-key dired-mode-map "?" dired-mode-map))
+  :hook (dired-mode . (lambda () ;; 在 dired buffer 中使用提示
+                        (define-key dired-mode-map "?" dired-mode-map))))
 
 ;;------------------------------------------------------------------------------
 ;;;; 程序交互插件
@@ -760,8 +782,7 @@
   (define-key symbol-overlay-map "?" symbol-overlay-map))
 
 (use-package hl-todo
-  :config
-  (global-hl-todo-mode t))
+  :hook ((prog-mode text-mode) . hl-todo-mode))
 
 (use-package sideline-flymake
   :hook (flymake-mode . sideline-mode)
@@ -785,19 +806,23 @@
   ;; 打开对应文件时由 eglot-ensure 的 autoload 拉起 eglot
   :hook ((c-mode
           c++-mode
+          c-ts-mode
+          c++-ts-mode
           python-mode
+          python-ts-mode
           go-mode
+          go-ts-mode
           haskell-mode
           lua-mode
           rust-mode
+          rust-ts-mode
           dart-mode
           racket-mode
           swift-mode
           typescript-mode
-          typescript-ts-mode
-          typst-ts-mode) . eglot-ensure)
+          typescript-ts-mode) . eglot-ensure)
   :config
-  (add-to-list 'eglot-server-programs '((c++-mode c-mode) "clangd" "--background-index"))
+  (add-to-list 'eglot-server-programs '((c++-mode c-mode c++-ts-mode c-ts-mode) "clangd" "--background-index"))
   ;; rust-analyzer 已通过 rustup 安装，按 PATH 自动查找；
   ;; 找不到时（如 GUI 未继承 shell PATH）回退到 rustup 默认安装位置
   (add-to-list 'eglot-server-programs
@@ -811,12 +836,12 @@
                  ,(or (executable-find "sourcekit-lsp")
                       (expand-file-name "/usr/lib/swift/bin/sourcekit-lsp"))))
   ;; (add-to-list 'eglot-server-programs '((python-mode)  "pyright-langserver" "--stdio"))
-  (add-to-list 'eglot-server-programs '((python-mode) "ty" "server"))
+  (add-to-list 'eglot-server-programs '((python-mode python-ts-mode) "ty" "server"))
   (add-to-list 'eglot-server-programs '((lua-mode) "~/.emacs.d/plugins/lua-lsp/bin/lua-language-server"))
-  (add-to-list 'eglot-server-programs '(typst-ts-mode "tinymist" "lsp"))
+  ;; typst-ts-mode 需要安装 tinymist 后再启用 eglot
+  ;; (add-to-list 'eglot-server-programs '(typst-ts-mode "tinymist" "lsp"))
   (add-hook 'eglot-managed-mode-hook (lambda () (eglot-inlay-hints-mode -1))) ;; 关闭行内函数参数展示
-  (setq eldoc-idle-delay 1000000)  ;; 修改 eldoc-mode 的展示延迟时间
-  (setq completion-ignore-case t)  ;; company-capf匹配时不区分大小写
+  (setq eldoc-idle-delay 0.5)  ;; 回显区函数参数提示延迟
   (setq-default eglot-workspace-configuration
                 '((haskell
                    (plugin
@@ -995,12 +1020,13 @@
 ;;;; 借鉴 Doom Emacs 的插件
 ;;------------------------------------------------------------------------------
 
-;; GC 优化：空闲时才提高 GC 阈值触发回收，减少编辑卡顿
+;; GC 优化：工作时提高 GC 阈值减少卡顿，空闲回收后恢复低阈值
 (use-package gcmh
-  :init (gcmh-mode 1)
-  :config
+  :init
+  ;; 先设置变量再启用，避免 gcmh 以默认 1GB 阈值启动
   (setq gcmh-idle-delay 5
-        gcmh-high-cons-threshold (* 16 1024 1024)))
+        gcmh-high-cons-threshold (* 64 1024 1024))
+  (gcmh-mode 1))
 
 ;; 增强的 help buffer：显示源码、调用关系等
 (use-package helpful
@@ -1085,9 +1111,7 @@
   :bind (("C-c m o" . olivetti-mode)))
 
 (use-package highlight-numbers
-  :ensure t
-  :config
-  (add-hook 'prog-mode-hook 'highlight-numbers-mode))
+  :hook (prog-mode . highlight-numbers-mode))
 
 ;;------------------------------------------------------------------------------
 ;;;; 跳转插件
@@ -1117,11 +1141,12 @@
 ;;------------------------------------------------------------------------------
 
 (use-package which-key
+  :ensure nil
   :demand t
   :config
   (setq which-key-side-window-max-height 0.35)
   (setq which-key-frame-max-height 20)
-  (which-key-mode))
+  (which-key-mode 1))
 
 (use-package centaur-tabs
   :demand t
@@ -1171,17 +1196,24 @@
 (defun my-indent-whole ()
   (interactive)
   ;; eglot 连接时用 LSP 格式化，否则退回 indent-region
-  (if (and (fboundp 'eglot-managed-p) (eglot-managed-p))
-      (eglot-format-buffer)
-    (indent-region (point-min) (point-max)))
-  (message "format success"))
+  (condition-case err
+      (progn
+        (if (and (fboundp 'eglot-managed-p) (eglot-managed-p))
+            (eglot-format-buffer)
+          (indent-region (point-min) (point-max)))
+        (message "format success"))
+    (error (message "format failed: %s" (error-message-string err)))))
 (global-set-key [f10] 'my-indent-whole)
 
 (defun my-show-file-name ()
   "Show the full path file name in the minibuffer."
   (interactive)
-  (message (concat "file path: " (buffer-file-name)))
-  (kill-new (buffer-file-name))) ;; copy path to clipboard
+  (let ((file (buffer-file-name)))
+    (if file
+        (progn
+          (message "file path: %s" file)
+          (kill-new file)) ;; copy path to clipboard
+      (message "当前 buffer 没有关联文件"))))
 
 (defun my-open-emacs-config ()
   "Open .emacs file."
@@ -1196,6 +1228,8 @@
 (defun my-save-region-to-tmp-file ()
   "save region to ~/.emacs.d/.tmp_copy_region"
   (interactive)
+  (unless (use-region-p)
+    (user-error "No active region"))
   (let ((content (buffer-substring (region-beginning) (region-end))))
     (with-temp-buffer
       (insert content)
@@ -1208,8 +1242,11 @@
   (let* ((sym (symbol-at-point))
          (sym-name (when sym
                      (substring-no-properties (symbol-name sym)))))
-    (message (concat "copy symbol: " sym-name))
-    (kill-new sym-name)))
+    (if sym-name
+        (progn
+          (message "copy symbol: %s" sym-name)
+          (kill-new sym-name))
+      (message "No symbol at point"))))
 
 (defun my-toggle-markdown-ts-mode ()
   "在当前 buffer 的 markdown-mode 和 markdown-ts-mode 之间切换。"
@@ -1239,21 +1276,24 @@ modified buffers or special buffers."
                               collect buffer)))
 
 (defun my-query-and-replace ()
-  "find string in project, then repalce by select."
+  "find string in project, then replace by select."
   (interactive)
   (let* ((w1 (read-string "query replace: "))
-         (w2 (read-string (format "query replace '%s' with: " w1))))
-    (deadgrep w1)
-    (while buffer-read-only
-      (condition-case err
-          (progn
-            (message "deadgrep is still searching, waiting...")
-            (sit-for 0.2)
-            (deadgrep-edit-mode))
-        (user-error
-         (message "deadgrep user-error occur, ignore...")
-         (ignore))))
-    (query-replace w1 w2)))
+         (w2 (read-string (format "query replace '%s' with: " w1)))
+         (buf (progn (deadgrep w1) (current-buffer)))
+         (startedp nil))
+    (with-current-buffer buf
+      (setq startedp (bound-and-true-p deadgrep--running))
+      (letrec ((callback
+                (lambda ()
+                  (remove-hook 'deadgrep-finished-hook callback t)
+                  (when (and (buffer-live-p buf)
+                             (eq major-mode 'deadgrep-mode))
+                    (deadgrep-edit-mode)
+                    (query-replace w1 w2)))))
+        (if startedp
+            (add-hook 'deadgrep-finished-hook callback nil t)
+          (funcall callback))))))
 
 (defun chinese-punctuation-to-ascii (start end)
   "将中文括号和引号转换为英文符号。"
@@ -1283,7 +1323,11 @@ modified buffers or special buffers."
 (global-set-key (kbd "M-s SPC")   'delete-horizontal-space)
 
 ;; auto full screen on GUI mode
-(add-hook 'window-setup-hook #'toggle-frame-maximized t)
+(add-hook 'window-setup-hook
+          (lambda ()
+            (when (display-graphic-p)
+              (toggle-frame-maximized)))
+          t)
 
 ;; Windows Terminal 下 Ctrl+Space 无效，但是这个很常用，所以映射一下
 (global-set-key "\e[9~" 'set-mark-command)

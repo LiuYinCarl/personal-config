@@ -47,8 +47,8 @@ The main configuration file is organized into sections:
    - Bidirectional text handling
    - Scrolling optimizations
 
-2. **Package Management** (lines 122-147)
-   - Uses USTC mirrors for Chinese users
+2. **Package Management** (lines ~106-210)
+   - Uses cached domestic ELPA mirrors; startup does not make network requests
    - `use-package` for declarative package management
    - Auto-installs missing packages
 
@@ -60,7 +60,7 @@ The main configuration file is organized into sections:
    - UTF-8 encoding throughout
 
 4. **Performance Plugins** (lines 265-309)
-   - `benchmark-init`: Startup time profiling
+   - `benchmark-init`: Startup time profiling (enabled with `EMACS_BENCHMARK=1`)
    - `so-long`: Handle long lines
    - `ws-butler`: Auto-trim trailing whitespace
 
@@ -73,7 +73,9 @@ The main configuration file is organized into sections:
 
 6. **LSP Configuration** (lines 674-719)
    - `eglot` for LSP support
-   - Servers: clangd, rust-analyzer (auto-located via `executable-find`, fallback `~/.cargo/bin/rust-analyzer`), pyright/ty, lua-language-server, gopls, tinymist (Typst)
+   - Servers: clangd, rust-analyzer (auto-located via `executable-find`, fallback `~/.cargo/bin/rust-analyzer`), ty, lua-language-server, gopls
+   - `tinymist` (Typst) is disabled until installed; re-enable the hook/server entry after installing it
+   - Eglot hooks cover both classic and tree-sitter modes
    - `company` for completion
 
 7. **Search/Navigation** (lines 722-834)
@@ -82,7 +84,7 @@ The main configuration file is organized into sections:
    - `better-jumper`: Enhanced mark ring
 
 8. **UI/Theme** (lines 837-892)
-   - Theme: doom-nova
+   - Theme: doom-nord
    - `doom-modeline`: Modern mode line
    - `treemacs`/`neotree`: File tree views
    - `centaur-tabs`: Tab bar
@@ -313,13 +315,10 @@ The repository includes `paredit.el` version 24 (beta). This is a BETA version n
 
 ### 2. Package Sources
 
-Configuration uses USTC mirrors (China):
-```elisp
-(setq package-archives '(("gnu" . "http://mirrors.ustc.edu.cn/elpa/gnu/")
-                         ("melpa" . "http://mirrors.ustc.edu.cn/elpa/melpa/")
-                         ("nongnu" . "http://mirrors.ustc.edu.cn/elpa/nongnu/")))
-```
-For international users, uncomment the official MELPA sources in `.emacs`.
+Configuration uses a cached domestic ELPA mirror list. Startup reads
+`~/.emacs.d/elpa-mirror` without network access; run `M-x my/elpa-switch-mirror`
+to pick a mirror manually or run auto-probing. Set `my/elpa-use-official` to t
+for the official GNU/MELPA sources.
 
 ### 3. Lua Language Server Path
 
@@ -331,11 +330,11 @@ Must run `install_lua_lsp.sh` first.
 
 ### 4. Performance Optimizations
 
-Several aggressive performance optimizations are enabled:
-- GC threshold manipulation during startup
-- Bidirectional text reordering disabled
-- Fast scrolling enabled
-- Long line threshold: 1000 chars
+Several performance optimizations are enabled:
+- `early-init.el` raises `gc-cons-threshold` to 128MB during startup, then `gcmh` manages GC (64MB high threshold, 5s idle GC)
+- Unused/optional packages are deferred with `:defer`/`:hook`/`:commands`
+- `so-long` handles long lines
+- Fast scrolling (`scroll-conservatively`) and `pixel-scroll-precision-mode` are enabled
 
 If experiencing display issues, check these settings.
 
@@ -359,16 +358,10 @@ Start Emacs with `emacs --daemon` for fast client startup.
 
 Some plugins load from local paths:
 - `~/.emacs.d/plugins/llvm-mode`
-- `~/.emacs.d/plugins/disaster`
 - `~/.emacs.d/plugins/breadcrumb`
-- `~/.emacs.d/plugins/hl-todo`
-- `~/.emacs.d/plugins/dimmer.el`
-- `~/.emacs.d/plugins/goto-line-preview`
-- `~/.emacs.d/plugins/super-hint.el/`
-- `~/.emacs.d/plugins/parenface`
-- `~/.emacs.d/plugins/indent-bars`
+- `~/.emacs.d/plugins/lua-lsp` (Lua language server)
 
-These are managed by `manager_git_package.sh clone`.
+These are managed by `manager_git_package.sh clone` and `install_lua_lsp.sh`.
 
 ### 8. YASnippet Snippets
 
@@ -472,7 +465,7 @@ M-x package-refresh-contents RET
 
 ### Slow Startup
 
-1. Check `benchmark-init` results: `M-x benchmark-init-show-results`
+1. Check `benchmark-init` results: start with `EMACS_BENCHMARK=1 emacs`, then `M-x benchmark-init/show-durations-tree`
 2. Consider disabling unused features
 3. Use `:defer t` in use-package declarations
 

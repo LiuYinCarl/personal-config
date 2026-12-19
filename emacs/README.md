@@ -1,7 +1,7 @@
 ## 使用本 Emacs 配置的方式
 
-1. 将本目录下的 `.emacs` 文件复制到 `~/` 目录下
-2. 执行本目录下的 `install_github_package.sh` 脚本，用于安装部分不在 melpa 上的包
+1. 将本目录下的 `.emacs` 文件复制/链接到 `~/` 目录下，并将 `early-init.el` 复制/链接到 `~/.emacs.d/early-init.el`
+2. 执行本目录下的 `manager_git_package.sh clone` 安装本地 git 插件；Lua LSP 用 `install_lua_lsp.sh` 安装
 3. 启动 Emacs，自动安装 melpa 上的包
 
 
