@@ -204,7 +204,6 @@ Managed repos include: hl-todo, parenface, find-file-in-project, dimmer.el, goto
 **AI:**
 - `C-c k e` - kimi-explain: explain selected code (local plugin at `~/dev/github/kimi-explain`, backend `pi`)
 - `C-c k a` - kimi-explain follow-up question
-- `C-c SPC 1` / `C-c SPC 2` / `C-c SPC 3` - gptel / gptel-menu / gptel-send (DeepSeek backend, needs `DEEPSEEK_API_KEY` env var)
 
 ## Code Patterns & Conventions
 
