@@ -331,7 +331,7 @@ Must run `install_lua_lsp.sh` first.
 ### 4. Performance Optimizations
 
 Several performance optimizations are enabled:
-- `early-init.el` raises `gc-cons-threshold` to 128MB during startup, then `gcmh` manages GC (64MB high threshold, 5s idle GC)
+- `.emacs` raises `gc-cons-threshold` to 128MB during startup, then `gcmh` manages GC (64MB high threshold, 5s idle GC)
 - Unused/optional packages are deferred with `:defer`/`:hook`/`:commands`
 - `so-long` handles long lines
 - Fast scrolling (`scroll-conservatively`) and `pixel-scroll-precision-mode` are enabled
