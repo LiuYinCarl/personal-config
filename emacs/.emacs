@@ -254,10 +254,46 @@
 ;;;; 全局配置
 ;;------------------------------------------------------------------------------
 
-;; 设置默认字体大小 1 = 1/10 pt
+;; 设置默认字体大小 1 = 1/10 pt，GUI 用 JetBrains Mono，中文回退思源黑体
+(defconst my/gui-default-font-height 230)
 (if (display-graphic-p)
-    (set-face-attribute 'default nil :height 230) ;; GUI
+    (progn
+      (set-face-attribute 'default nil :family "JetBrains Mono" :height my/gui-default-font-height) ;; GUI
+      ;; JetBrains Mono 不含 CJK，中文及中文标点回退到思源黑体
+      (set-fontset-font t 'han (font-spec :family "Source Han Sans CN"))
+      (set-fontset-font t 'cjk-misc (font-spec :family "Source Han Sans CN")))
   (set-face-attribute 'default nil :height 130))  ;; 终端
+
+;; 类似大多数 GUI 软件的缩放：Ctrl+= / Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复默认
+;; 注意：C-0 原本绑定 digit-argument，这里覆盖掉了
+(defun my/gui-font-scale (delta)
+  "将 GUI 默认字体高度按 DELTA 步长调整（1/10 pt）；终端下退回 `text-scale-increase'。"
+  (if (display-graphic-p)
+      (let ((height (+ (face-attribute 'default :height) (* delta 10))))
+        (set-face-attribute 'default nil :height (max 80 (min 600 height))))
+    (text-scale-increase delta)))
+
+(defun my/gui-font-zoom-in ()
+  "放大 GUI 字体。"
+  (interactive)
+  (my/gui-font-scale 1))
+
+(defun my/gui-font-zoom-out ()
+  "缩小 GUI 字体。"
+  (interactive)
+  (my/gui-font-scale -1))
+
+(defun my/gui-font-zoom-reset ()
+  "恢复 GUI 默认字体高度。"
+  (interactive)
+  (if (display-graphic-p)
+      (set-face-attribute 'default nil :height my/gui-default-font-height)
+    (text-scale-set 0)))
+
+(global-set-key (kbd "C-=") #'my/gui-font-zoom-in)
+(global-set-key (kbd "C-+") #'my/gui-font-zoom-in)
+(global-set-key (kbd "C--") #'my/gui-font-zoom-out)
+(global-set-key (kbd "C-0") #'my/gui-font-zoom-reset)
 
 ;; 开启鼠标模式
 ;; (xterm-mouse-mode 1)
