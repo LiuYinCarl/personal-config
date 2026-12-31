@@ -295,6 +295,9 @@
 (global-set-key (kbd "C--") #'my/gui-font-zoom-out)
 (global-set-key (kbd "C-0") #'my/gui-font-zoom-reset)
 
+;; 关闭提示音/响铃（包括可见铃和终端铃）
+(setq ring-bell-function 'ignore)
+
 ;; 开启鼠标模式
 ;; (xterm-mouse-mode 1)
 ;; 设置光标颜色
