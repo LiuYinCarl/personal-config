@@ -883,7 +883,8 @@
           racket-mode
           swift-mode
           typescript-mode
-          typescript-ts-mode) . eglot-ensure)
+          typescript-ts-mode
+          typst-ts-mode) . eglot-ensure)
   :config
   (add-to-list 'eglot-server-programs '((c++-mode c-mode c++-ts-mode c-ts-mode) "clangd" "--background-index"))
   ;; rust-analyzer 已通过 rustup 安装，按 PATH 自动查找；
@@ -901,8 +902,7 @@
   ;; (add-to-list 'eglot-server-programs '((python-mode)  "pyright-langserver" "--stdio"))
   (add-to-list 'eglot-server-programs '((python-mode python-ts-mode) "ty" "server"))
   (add-to-list 'eglot-server-programs '((lua-mode) "~/.emacs.d/plugins/lua-lsp/bin/lua-language-server"))
-  ;; typst-ts-mode 需要安装 tinymist 后再启用 eglot
-  ;; (add-to-list 'eglot-server-programs '(typst-ts-mode "tinymist" "lsp"))
+  (add-to-list 'eglot-server-programs '(typst-ts-mode "tinymist" "lsp"))
   (add-hook 'eglot-managed-mode-hook (lambda () (eglot-inlay-hints-mode -1))) ;; 关闭行内函数参数展示
   (setq eldoc-idle-delay 0.5)  ;; 回显区函数参数提示延迟
   (setq-default eglot-workspace-configuration
@@ -1130,7 +1130,10 @@
 
 (use-package doom-themes
   :demand t
-  :config (load-theme 'doom-nord t)) ;; doom-badger doom-nova, doom-opera is ok.
+  :config
+  (load-theme 'doom-nord t) ;; doom-badger doom-nova, doom-opera is ok.
+  ;; doom-nord 的 font-lock-keyword-face 只设了前景色没设字重，按常规把关键字加粗
+  (set-face-attribute 'font-lock-keyword-face nil :weight 'bold))
 
 (use-package doom-modeline
   :ensure t
