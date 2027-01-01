@@ -1,8 +1,11 @@
 ## 使用本 Emacs 配置的方式
 
-1. 将本目录下的 `.emacs` 文件复制/链接到 `~/` 目录下
-2. 执行本目录下的 `manager_git_package.sh clone` 安装本地 git 插件；Lua LSP 用 `install_lua_lsp.sh` 安装
-3. 启动 Emacs，自动安装 melpa 上的包
+1. 将本目录下的 `.emacs` 符号链接到 `~/` 目录下（本地插件按 `.emacs` 所在目录的 `plugins/` 相对路径加载，不要只复制单个文件）：
+   `ln -s /path/to/personal-config/emacs/.emacs ~/.emacs`
+2. 非 ELPA 插件已随仓库放在 `emacs/plugins/` 下（breadcrumb、llvm-mode、ai-explain 等），无需再执行 `manager_git_package.sh clone`；Lua LSP 用 `install_lua_lsp.sh` 安装
+3. 启动 Emacs，自动安装 MELPA/GNU ELPA 上的包
+
+CI：`.github/workflows/emacs-ci.yml` 会在 Linux/macOS/Windows 上使用最近 3 个大版本 Emacs（29.4/30.2/31.1）以 batch 模式加载配置并执行 `emacs/ci/check.el` 检查。
 
 
 ## 快捷键

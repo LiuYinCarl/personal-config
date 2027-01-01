@@ -21,7 +21,12 @@ emacs/
 ├── usage.md                  # Key bindings and usage guide
 ├── install_lua_lsp.sh        # Script to install Lua language server
 ├── manager_git_package.sh    # Git package management script
+├── ci/
+│   └── check.el              # CI 入口：batch 加载配置并检查关键功能
 ├── plugins/                  # Custom/local Elisp plugins
+│   ├── ai-explain/           # 非 ELPA 插件，随配置分发
+│   ├── breadcrumb/           # 非 ELPA 插件，随配置分发
+│   ├── llvm-mode/            # 非 ELPA 插件，随配置分发
 │   ├── column-marker.el
 │   ├── markdown-mode.el
 │   ├── paredit.el           # Structural editing for Lisp (v24 beta)
@@ -356,11 +361,10 @@ Start Emacs with `emacs --daemon` for fast client startup.
 ### 7. Custom Plugin Load Paths
 
 Some plugins load from local paths:
-- `~/.emacs.d/plugins/llvm-mode`
-- `~/.emacs.d/plugins/breadcrumb`
-- `~/.emacs.d/plugins/lua-lsp` (Lua language server)
+- `plugins/llvm-mode`、`plugins/breadcrumb`、`plugins/ai-explain`：已随仓库分发（相对 `.emacs` 所在目录加载）
+- `~/.emacs.d/plugins/lua-lsp`：Lua language server，由 `install_lua_lsp.sh` 安装
 
-These are managed by `manager_git_package.sh clone` and `install_lua_lsp.sh`.
+CI 见 `.github/workflows/emacs-ci.yml`：Linux/macOS/Windows × Emacs 29.4/30.2/31.1，运行 `emacs --batch -l emacs/ci/check.el`。
 
 ### 8. YASnippet Snippets
 

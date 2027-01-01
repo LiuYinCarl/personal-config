@@ -8,6 +8,13 @@
 (setq custom-file "~/.emacs.d/custom.el")
 (load custom-file 'noerror)
 
+;; 当前 .emacs 所在目录：用于加载随配置分发的本地插件（plugins/）
+(defconst my/config-dir
+  (file-name-directory
+   (file-truename (or load-file-name buffer-file-name
+                      (expand-file-name ".emacs" "~"))))
+  "本配置文件所在目录。")
+
 ;;------------------------------------------------------------------------------
 ;;;; 启动优化
 ;;------------------------------------------------------------------------------
@@ -147,6 +154,10 @@
 (defvar my/elpa-use-official nil
   "非 nil 时使用官方源 `my/elpa-official-archives', 不再探测国内镜像。")
 
+;; CI 环境没有国内镜像缓存，强制使用官方 ELPA 源
+(when (getenv "MY_EMACS_CI")
+  (setq my/elpa-use-official t))
+
 (defvar my/elpa-mirrors
   '("https://mirrors.bfsu.edu.cn/elpa/"         ; 北外, 全量, 快
     "https://mirror.sjtu.edu.cn/emacs-elpa/"    ; 上交, 全量, 快
@@ -250,6 +261,10 @@
 ;; 自动安装系统没有的 package
 (setq use-package-always-ensure t)
 
+;; 随仓库分发的非 ELPA 插件（放在 package-initialize 之后，确保优先于 ELPA 旧副本）
+(dolist (dir '("plugins/llvm-mode" "plugins/breadcrumb" "plugins/ai-explain"))
+  (add-to-list 'load-path (expand-file-name dir my/config-dir)))
+
 ;;------------------------------------------------------------------------------
 ;;;; 全局配置
 ;;------------------------------------------------------------------------------
@@ -312,10 +327,12 @@
 (setq use-short-answers t)
 ;; 关闭备份文件功能
 (setq make-backup-files nil)
-;; 自动保存保留（崩溃后可恢复）；#file# 文件统一放到 /tmp，避免污染工作目录
+;; 自动保存保留（崩溃后可恢复）；#file# 文件统一放到系统临时目录，避免污染工作目录
 (setq auto-save-default t)
-(setq auto-save-file-name-transforms '((".*" "/tmp/emacs-autosave/" t)))
-(make-directory "/tmp/emacs-autosave" t)
+(let ((autosave-dir (expand-file-name "emacs-autosave/" temporary-file-directory)))
+  (setq auto-save-file-name-transforms
+        `((".*" ,autosave-dir t)))
+  (make-directory autosave-dir t))
 ;; 关闭锁文件(.#xxx -> user@host.pid): 遗留的悬空符号链接会被 ruff 等工具当成源文件报错
 (setq create-lockfiles nil)
 ;; 设置 tab 宽度
@@ -440,17 +457,14 @@
 
 (use-package llvm-mode
   :ensure nil
-  :load-path "~/.emacs.d/plugins/llvm-mode"
   :mode ("\\.ll\\'" . llvm-mode))
 
 (use-package tablegen-mode
   :ensure nil
-  :load-path "~/.emacs.d/plugins/llvm-mode"
   :mode ("\\.td\\'" . tablegen-mode))
 
 (use-package llvm-mir-mode
   :ensure nil
-  :load-path "~/.emacs.d/plugins/llvm-mode"
   :mode ("\\.mir\\'" . llvm-mir-mode))
 
 (use-package racket-mode
@@ -479,19 +493,22 @@
 ;; 语法已用 M-x treesit-install-language-grammar 装到 ~/.emacs.d/tree-sitter/
 ;; 仅作用于 markdown-ts-mode；当前 .md 默认仍是 markdown-mode，用 C-c m d 切换过去体验
 ;; 想默认用渲染模式：把上面两条 auto-mode-alist 的 markdown-mode 改成 markdown-ts-mode
-(use-package markdown-ts-appear
-  :ensure t
-  :pin nongnu
-  :hook (markdown-ts-mode . markdown-ts-appear-mode)
-  :config
-  (setq markdown-ts-appear-code-fence-style 'connected  ;; 代码块用 Unicode 连线代替 ```
-        markdown-ts-appear-heading-bullets '("◉" "○" "◆" "◇" "▪" "▫"))
-  ;; 数学公式预览（需要 mathjax/latex-to-svg），默认关闭
-  ;; (setq markdown-ts-appear-enable-math-preview t)
-  )
-
 ;; markdown-ts-mode 是 Emacs 31 内置的，但未带 autoload 声明，手动注册一下
-(autoload 'markdown-ts-mode "markdown-ts-mode" "Major mode for Markdown." t)
+(when (locate-library "markdown-ts-mode")
+  (autoload 'markdown-ts-mode "markdown-ts-mode" "Major mode for Markdown." t)
+
+  ;; 仅作用于 markdown-ts-mode；当前 .md 默认仍是 markdown-mode，用 C-c m d 切换过去体验
+  ;; 想默认用渲染模式：把上面两条 auto-mode-alist 的 markdown-mode 改成 markdown-ts-mode
+  (use-package markdown-ts-appear
+    :ensure t
+    :pin nongnu
+    :hook (markdown-ts-mode . markdown-ts-appear-mode)
+    :config
+    (setq markdown-ts-appear-code-fence-style 'connected  ;; 代码块用 Unicode 连线代替 ```
+          markdown-ts-appear-heading-bullets '("◉" "○" "◆" "◇" "▪" "▫"))
+    ;; 数学公式预览（需要 mathjax/latex-to-svg），默认关闭
+    ;; (setq markdown-ts-appear-enable-math-preview t)
+    ))
 
 ;; markdown 里的括号“变斜”：不是字体设置，是 face 的 :slant 被设成了 italic
 ;; doom-nord 把 font-lock-string-face 设成斜体 -> 链接目的地 (url) 的括号跟着斜；
@@ -744,7 +761,6 @@
 (use-package breadcrumb
   :ensure nil
   :demand t
-  :load-path "~/.emacs.d/plugins/breadcrumb"
   :config
   (breadcrumb-mode t))
 
@@ -1065,13 +1081,13 @@
 ;; ai-explain: 选中代码一键让 AI CLI (kimi / pi) 用中文解释，实时流式展示、持续追问
 (use-package ai-explain
   :ensure nil
-  :vc (:url "https://github.com/LiuYinCarl/ai-explain.git"
-       :rev :newest)
+  :commands (ai-explain-region ai-explain-ask)
   :init
-  (which-key-add-key-based-replacements   ; 可选，需要 which-key
-    "C-c k"   "ai-explain"
-    "C-c k e" "解释选中代码"
-    "C-c k a" "追问")
+  (when (fboundp 'which-key-add-key-based-replacements) ; 可选，需要 which-key
+    (which-key-add-key-based-replacements
+      "C-c k"   "ai-explain"
+      "C-c k e" "解释选中代码"
+      "C-c k a" "追问"))
   :config
   (setq ai-explain-backend 'pi
         ai-explain-hide-markup t)
@@ -1110,9 +1126,8 @@
 
 ;; 缩进风格统一交给 editorconfig（dtrt-indent 会与它互相覆盖，已移除）
 
-;; 遵循项目根目录 .editorconfig 文件的缩进设置（Emacs 30 内置）
+;; 遵循项目根目录 .editorconfig 文件的缩进设置（Emacs 30 内置，旧版从 ELPA 安装）
 (use-package editorconfig
-  :ensure nil
   :hook (after-init . editorconfig-mode))
 
 ;; 将 #RRGGBB 等颜色代码渲染为实际颜色
