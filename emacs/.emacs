@@ -258,6 +258,9 @@
 (unless (package-installed-p 'use-package)
   (package-refresh-contents)
   (package-install 'use-package))
+;; Emacs 29/30 仅 autoload use-package-core 时不会加载 use-package-ensure，
+;; 导致 use-package-always-ensure 在前几个 use-package 表单上失效；显式 require 一次
+(require 'use-package)
 ;; 自动安装系统没有的 package
 (setq use-package-always-ensure t)
 
