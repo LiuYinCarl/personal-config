@@ -1167,12 +1167,6 @@
   (setq doom-modeline-persp-name t)
   (setq doom-modeline-lsp t))
 
-(use-package magit
-  :defer t
-  :init
-  (which-key-add-key-based-replacements "C-c g" "git")
-  :bind (("C-c g g" . magit-status)))
-
 ;; 显示被编辑过的行和 git 操作
 (use-package git-gutter
   :init

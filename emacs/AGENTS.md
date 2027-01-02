@@ -95,7 +95,6 @@ The main configuration file is organized into sections:
    - `centaur-tabs`: Tab bar
 
 9. **Git Integration** (lines 869-886)
-   - `magit`: Git porcelain
    - `git-gutter`: Inline diff display
 
 ### `.luarc.json` (Lua LSP Config)
@@ -173,7 +172,6 @@ Managed repos include: hl-todo, parenface, find-file-in-project, dimmer.el, goto
 - `C-c i` - Toggle imenu list
 
 **Git:**
-- `M-x magit` - Open magit status
 - `M-s M-up/down` - Previous/next git hunk
 - `M-s M-left` - Popup git hunk
 - `M-s M-right` - Mark git hunk
